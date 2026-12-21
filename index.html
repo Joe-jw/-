@@ -335,7 +335,7 @@ header .ico{ font-size:13px; }
 <div id="app">
   <header>
     <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i></span><span class="btxt">FACTORY LAYOUT<span class="sub">3D PLANNING STUDIO</span></span></div>
-    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v63</b></div>
+    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v64</b></div>
     <div class="grow"></div>
     <button class="topbtn" id="btnImportModel">⬆ 导入模型</button>
     <button class="topbtn" id="btnImportDxf">⬒ 导入CAD</button>
@@ -570,7 +570,7 @@ header .ico{ font-size:13px; }
 <script>
 (function(){
 'use strict';
-window.__appVersion='v63';
+window.__appVersion='v64';
 /* v59：verTag 徽标静态写死为 v54 从未同步 → 把版本号真正写到页面徽标上，避免误判缓存/部署。 */
 (function(){var vt=document.getElementById('verTag');if(vt)vt.textContent=window.__appVersion;})();
 var $=function(s){return document.querySelector(s)};
@@ -2784,7 +2784,17 @@ function renderObjList(){
     el.onclick=function(){selectOne(o);};box.appendChild(el);
   });
 }
-function saveCustom(){try{localStorage.setItem(CUSTOM_KEY,JSON.stringify(custom));return true;}catch(e){toast('保存失败：浏览器存储空间不足');return false;}}
+/* v64：模型库（含 GLB/OBJ/STL 的 base64）也迁到 IndexedDB，这是 5 MB 上限的主要占用者 */
+function saveCustom(){
+  if(typeof _idbSet==='function'&&_idbOK){
+    _idbSet('custom',custom,function(ok){
+      if(!ok){toast('模型库写入失败：请用「导出场景库」备份',4200);return;}
+      try{localStorage.removeItem(CUSTOM_KEY);}catch(e){}
+    });
+    return true;
+  }
+  try{localStorage.setItem(CUSTOM_KEY,JSON.stringify(custom));return true;}catch(e){toast('保存失败：浏览器存储空间不足');return false;}
+}
 var nameCallback=null;
 function askName(title,value,cb){$('#nameTitle').textContent=title;$('#nameText').value=value||'';nameCallback=cb;$('#nameModal').style.display='flex';setTimeout(function(){$('#nameText').focus();$('#nameText').select();},30);}
 $('#nameCancel').onclick=function(){$('#nameModal').style.display='none';nameCallback=null;};
@@ -3956,10 +3966,88 @@ function serialize(){return JSON.stringify({v:4,name:'三维模拟布局图',obj
   return c;
 })},null,1);}
 function openModal(title,desc,text,ok){$('#mTitle').textContent=title;$('#mDesc').textContent=desc;$('#mText').value=text;$('#modal').style.display='flex';$('#mCancel').onclick=function(){$('#modal').style.display='none';};$('#mOk').onclick=function(){if(ok($('#mText').value)!==false)$('#modal').style.display='none';};}
-/* ============ v48 保存记录（右侧「存档」）：存本机、列表化、一键打开 ============ */
-var SAVES_KEY='layout_saves_v1', MAX_SAVES=20, saves=[], activeSaveId=null, svDelArm=null, svDelTimer=null;
+/* ============ v48 保存记录；v64：存档迁到 IndexedDB（容量数百 MB，不再受 5 MB 限制） ============ */
+var SAVES_KEY='layout_saves_v1', AUTOSAVE_KEY='layout_autosave_v4',
+    MAX_SAVES=60, saves=[], activeSaveId=null, svDelArm=null, svDelTimer=null;
+var IDB_DB='layout_scene_store', IDB_VER=1, _idbPromise=null, _idbOK=true;
 try{var _sv=JSON.parse(localStorage.getItem(SAVES_KEY)||'[]');if(Array.isArray(_sv))saves=_sv.filter(function(r){return r&&r.id&&typeof r.data==='string';});}catch(e){saves=[];}
-function svPersist(){try{localStorage.setItem(SAVES_KEY,JSON.stringify(saves));return true;}catch(e){return false;}}
+function _idb(){
+  if(_idbPromise)return _idbPromise;
+  _idbPromise=new Promise(function(res){
+    if(typeof indexedDB==='undefined'){_idbOK=false;res(null);return;}
+    try{
+      var rq=indexedDB.open(IDB_DB,IDB_VER);
+      rq.onupgradeneeded=function(){var db=rq.result;if(!db.objectStoreNames.contains('kv'))db.createObjectStore('kv');};
+      rq.onsuccess=function(){res(rq.result);};
+      rq.onerror=function(){_idbOK=false;res(null);};
+      rq.onblocked=function(){_idbOK=false;res(null);};
+    }catch(e){_idbOK=false;res(null);}
+  });
+  return _idbPromise;
+}
+function _idbGet(key,cb){
+  _idb().then(function(db){
+    if(!db){cb(null);return;}
+    try{var rq=db.transaction('kv','readonly').objectStore('kv').get(key);
+      rq.onsuccess=function(){cb(rq.result===undefined?null:rq.result);};
+      rq.onerror=function(){cb(null);};
+    }catch(e){cb(null);}
+  });
+}
+function _idbSet(key,val,cb){
+  _idb().then(function(db){
+    if(!db){if(cb)cb(false);return;}
+    try{var tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(val,key);
+      tx.oncomplete=function(){if(cb)cb(true);};
+      tx.onerror=function(){if(cb)cb(false);};
+      tx.onabort=function(){if(cb)cb(false);};
+    }catch(e){if(cb)cb(false);}
+  });
+}
+function svPersist(){
+  if(!_idbOK){try{localStorage.setItem(SAVES_KEY,JSON.stringify(saves));return true;}catch(e){return false;}}
+  _idbSet('saves',saves,function(ok){
+    if(!ok){toast('存档写入失败：请用「导出场景库」备份',4200);return;}
+    try{localStorage.removeItem(SAVES_KEY);}catch(e){}
+  });
+  return true;
+}
+function svAutoSave(s){
+  if(!_idbOK){try{localStorage.setItem(AUTOSAVE_KEY,s);}catch(e){}return;}
+  _idbSet('autosave',s,function(){try{localStorage.removeItem(AUTOSAVE_KEY);}catch(e){}});
+}
+/* 首次打开：把 localStorage 里的旧存档/自动备份搬进 IndexedDB 并腾出 5 MB 空间 */
+(function _svMigrate(){
+  _idbGet('saves',function(arr){
+    var dirty=false;
+    if(Array.isArray(arr)&&arr.length){
+      var ids={};arr.forEach(function(r){if(r&&r.id)ids[r.id]=1;});
+      saves.forEach(function(r){if(r&&r.id&&!ids[r.id]){arr.push(r);dirty=true;}});
+      saves=arr.filter(function(r){return r&&r.id&&typeof r.data==='string';});
+    }else if(saves.length){dirty=true;}
+    if(dirty)svPersist();
+    renderSaves();
+  });
+  _idbGet('autosave',function(s){
+    if(!s){try{s=localStorage.getItem(AUTOSAVE_KEY);}catch(e){}}
+    if(!s)return;
+    try{
+      loadData(JSON.parse(s));
+      saves.forEach(function(r){if(r.data===s){activeSaveId=r.id;svSetProj(r.name);}});
+      renderSaves();
+    }catch(e){}
+  });
+  if(_idbOK)_idbGet('custom',function(arr){
+    if(Array.isArray(arr)&&arr.length){
+      var keys={};arr.forEach(function(x){if(x&&x.key)keys[x.key]=1;});
+      var added=0;
+      custom.forEach(function(x){if(x&&x.key&&!keys[x.key]){arr.push(x);added++;}});
+      custom=arr;if(added)saveCustom();
+      try{localStorage.removeItem(CUSTOM_KEY);}catch(e){}
+    }else if(custom.length){saveCustom();}
+    renderLib();
+  });
+})();
 function svPad(x){return ('0'+x).slice(-2);}
 function svTime(t){
   var d=new Date(t),n=new Date(),hm=svPad(d.getHours())+':'+svPad(d.getMinutes());
@@ -3983,8 +4071,8 @@ function saveRecord(name,opts){
   if(idx>=0)saves.splice(idx,1);
   saves.unshift(rec);
   while(saves.length>MAX_SAVES)saves.pop();
-  if(!svPersist()){saves=prev;toast('本机存储空间不足：请删掉旧记录，或用「导出 JSON」存成文件',4200);return null;}
-  try{localStorage.setItem('layout_autosave_v4',s);}catch(e){}
+  if(!svPersist()){saves=prev;toast('本机存储空间不足：请删掉旧记录，或用「导出场景库」存成文件',4200);return null;}
+  svAutoSave(s);
   activeSaveId=rec.id;svSetProj(nm);
   if(!opts.silent)toast((idx>=0?'已更新「':'已保存「')+nm+'」 · 右侧「存档」可随时打开',2800);
   renderSaves();
@@ -4001,7 +4089,7 @@ function openRecord(id){
     if(b){backed=true;rec=svFind(id)||rec;}
   }
   loadData(d);
-  try{localStorage.setItem('layout_autosave_v4',rec.data);}catch(e){}
+  svAutoSave(rec.data);
   activeSaveId=rec.id;svSetProj(rec.name);renderSaves();
   toast('已打开：'+rec.name+(backed?'（切换前的场景已存入「自动备份」）':''),2800);
 }
@@ -4014,7 +4102,8 @@ function renderSaves(){
   var box=$('#svList');if(!box)return;
   var total=0;saves.forEach(function(r){total+=r.data.length;});
   var bd=$('#svBadge');if(bd){bd.textContent=saves.length;bd.style.display=saves.length?'inline-block':'none';}
-  var q=$('#svQuota');if(q)q.innerHTML='本机已存 <b>'+saves.length+'</b> 条 · 约 '+Math.max(1,Math.round(total*2/1024))+' KB（浏览器上限约 5 MB，最多 '+MAX_SAVES+' 条）';
+  var q=$('#svQuota');if(q){var bytes=total*2,sz=bytes>1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB';
+    q.innerHTML='本机已存 <b>'+saves.length+'</b> 条 · 约 '+sz+(_idbOK?' · 模型库 '+custom.length+' 个（IndexedDB 存储，最多 '+MAX_SAVES+' 条方案，容量按磁盘配额）':'（浏览器本地存储，上限约 5 MB）');}
   if(!saves.length){box.innerHTML='<div class="sv-empty"><span class="ic">▤</span>还没有保存记录<br>点右上角「保存」或上方「保存当前」，<br>方案会存到这里，随时一键打开。</div>';return;}
   box.innerHTML=saves.map(function(r){
     var st=r.stat||{},on=r.id===activeSaveId,arm=svDelArm===r.id;
@@ -4114,7 +4203,7 @@ $('#btnLoad').onclick=function(){$('#fileIn').value='';$('#fileIn').click();};
 $('#fileIn').onchange=function(){var f=this.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){
   var d;try{d=JSON.parse(rd.result);}catch(e){alert('文件解析失败：'+e.message);return;}
   loadData(d);
-  try{localStorage.setItem('layout_autosave_v4',rd.result);}catch(e){}
+  svAutoSave(rd.result);
   var rec=saveRecord(('导入·'+f.name.replace(/\.json$/i,'')).slice(0,40),{silent:true});
   toast('方案已载入'+(rec?'，并存入「存档」：'+rec.name:''),2600);
 };rd.readAsText(f);};
@@ -4261,7 +4350,7 @@ toggleRPanel(true);
 // v57 定位完成后关闭诊断浮层（保留代码，需要时 window.__diagOn=true 可再开）
 window.__diagOn=false;if(diagBox)diagBox.style.display='none';
 camera.position.set(22,20,26);orbit.target.set(0,0,0);orbit.update();resize();loop();
-try{var s=localStorage.getItem('layout_autosave_v4');if(s){loadData(JSON.parse(s));saves.forEach(function(r){if(r.data===s){activeSaveId=r.id;svSetProj(r.name);}});renderSaves();}}catch(e){}
+/* v64：当前场景由 _svMigrate 从 IndexedDB 异步恢复，这里不再读 localStorage */
 try{
   var h=location.hash||'';
   if(h.indexOf('#scene=')===0){
