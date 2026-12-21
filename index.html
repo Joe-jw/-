@@ -338,7 +338,7 @@ header .ico{ font-size:13px; }
 <div id="app">
   <header>
     <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i></span><span class="btxt">FACTORY LAYOUT<span class="sub">3D PLANNING STUDIO</span></span></div>
-    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v65</b></div>
+    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v66</b></div>
     <div class="grow"></div>
     <button class="topbtn" id="btnImportModel">⬆ 导入模型</button>
     <button class="topbtn" id="btnImportDxf">⬒ 导入CAD</button>
@@ -573,7 +573,7 @@ header .ico{ font-size:13px; }
 <script>
 (function(){
 'use strict';
-window.__appVersion='v65';
+window.__appVersion='v66';
 /* v59：verTag 徽标静态写死为 v54 从未同步 → 把版本号真正写到页面徽标上，避免误判缓存/部署。 */
 (function(){var vt=document.getElementById('verTag');if(vt)vt.textContent=window.__appVersion;})();
 var $=function(s){return document.querySelector(s)};
@@ -1450,7 +1450,7 @@ function addObject(cfg){
   if(cfg.mount){o.mount=cfg.mount;}
   if(cfg.modelData){o.modelData=cfg.modelData;o.modelFmt=cfg.modelFmt;if(cfg.modelScale>0)o.modelScale=cfg.modelScale;if(cfg.modelUnit)o.modelUnit=cfg.modelUnit;}
   if(cfg.childCfg){o.group=true;o.childCfg=cfg.childCfg;}
-  objects.push(o);applyLabelVisibility();renderObjList();updateStats();pushHistory();return o;
+  objects.push(o);applyLabelVisibility();renderObjList();updateStats();if(!cfg.noHist)pushHistory();return o;
 }
 function rebuildMesh(o){
   if(o.modelData){rebuildModel(o);return;}
@@ -3489,8 +3489,8 @@ function prepareModel(root,fmt,opt){
   var inner=new THREE.Group();inner.add(root);root.position.set(-c.x,-mn.y,-c.z);var wrap=new THREE.Group();wrap.add(inner);
   return{root:wrap,w:sz.x,d:sz.z,h:sz.y,scale:s,rawMax:rawMax,unit:resolved};
 }
-function placeModel(root,w,d,h,name,fmt,du,x,z,ry,cb,ms){
-  var o=addObject({id:uid++,name:name,type:'model',shape:'box',w:w,d:d,h:h,color:'#9a8fa3',x:x||0,z:z||0,ry:ry||0,root:root,modelData:du,modelFmt:fmt,modelScale:ms&&ms.scale,modelUnit:ms&&ms.unit});
+function placeModel(root,w,d,h,name,fmt,du,x,z,ry,cb,ms,fixedId,noHist){
+  var o=addObject({id:(fixedId||uid++),name:name,type:'model',shape:'box',w:w,d:d,h:h,color:'#9a8fa3',x:x||0,z:z||0,ry:ry||0,root:root,modelData:du,modelFmt:fmt,modelScale:ms&&ms.scale,modelUnit:ms&&ms.unit,noHist:!!noHist});
   selectOne(o);if(cb)cb(o);
 }
 function parseModelData(du,fmt,cb,opt){
@@ -3509,8 +3509,8 @@ function parseModelData(du,fmt,cb,opt){
     }
   }catch(e){toast((fmt||'模型')+' 解析失败：'+e.message);}
 }
-function importModelFromData(du,fmt,name,x,z,ry,cb,opt){
-  parseModelData(du,fmt,function(n){placeModel(n.root,n.w,n.d,n.h,name,fmt,du,x,z,ry,cb,{scale:n.scale,unit:n.unit});},opt);
+function importModelFromData(du,fmt,name,x,z,ry,cb,opt,fixedId,noHist){
+  parseModelData(du,fmt,function(n){placeModel(n.root,n.w,n.d,n.h,name,fmt,du,x,z,ry,cb,{scale:n.scale,unit:n.unit},fixedId,noHist);},opt);
 }
 function convertCadHint(fmt){
   // STEP/IGES/DWG 等需专业内核，浏览器无法直接解析，给出可操作建议
@@ -4240,7 +4240,7 @@ function loadData(data){
   if(_maxId>=uid)uid=_maxId+1;
   _list.forEach(function(c){
     if(c.group&&c.childCfg){rebuildGroup(c);}
-    else if(c.type==='model'&&c.modelData){var mopt=(c.modelScale>0)?{scale:c.modelScale,unit:c.modelUnit||'custom'}:{unit:c.modelUnit||'auto'};importModelFromData(c.modelData,c.modelFmt,c.name,c.x,c.z,c.ry,null,mopt);}
+    else if(c.type==='model'&&c.modelData){var mopt=(c.modelScale>0)?{scale:c.modelScale,unit:c.modelUnit||'custom'}:{unit:c.modelUnit||'auto'};importModelFromData(c.modelData,c.modelFmt,c.name,c.x,c.z,c.ry,null,mopt,c.id,true);}
     else{
       var no=addObject({id:c.id||uid++,name:c.name,type:c.type,shape:c.shape||'box',g:c.g,w:c.w,d:c.d,h:c.h,color:c.color,x:c.x,z:c.z,ry:c.ry,mount:c.mount});
       if(c.mount)no.mount=c.mount;
