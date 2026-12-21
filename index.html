@@ -44,7 +44,7 @@ header .topbtn.pri{ background:#3d6b8c; border-color:#5080a3; }
 .cadbar .cb-note{ font-size:10.5px; color:#b5651d; max-width:330px; }
 
 /* 底部胶囊工具条 */
-.dock{ position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:7; background:#fff; border:1px solid #d8dfe6; border-radius:13px; padding:6px 8px; display:flex; align-items:center; gap:3px; box-shadow:0 10px 30px #1b273338; }
+.dock{ position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:9; background:#fff; border:1px solid #d8dfe6; border-radius:13px; padding:6px 8px; display:flex; align-items:center; gap:3px; box-shadow:0 10px 30px #1b273338; max-width:calc(100vw - 24px); overflow-x:auto; }
 .dock button{ border:none; background:transparent; color:#4a5a6a; border-radius:8px; padding:8px 11px; font-size:12.5px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; transition:background .15s,color .15s; }
 .dock button:hover{ background:#eef3f7; color:#27384a; }
 .dock button.on{ background:var(--dark); color:#fff; box-shadow:0 2px 8px #27384a55; }
@@ -338,7 +338,7 @@ header .ico{ font-size:13px; }
 <div id="app">
   <header>
     <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i></span><span class="btxt">FACTORY LAYOUT<span class="sub">3D PLANNING STUDIO</span></span></div>
-    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v66</b></div>
+    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v67</b></div>
     <div class="grow"></div>
     <button class="topbtn" id="btnImportModel">⬆ 导入模型</button>
     <button class="topbtn" id="btnImportDxf">⬒ 导入CAD</button>
@@ -504,7 +504,7 @@ header .ico{ font-size:13px; }
 
     <div class="dock" id="dock">
       <button id="btnUndo" title="撤销 (Ctrl+Z)">↶ 撤销</button>
-      <button id="btnRedo" title="重做 (Ctrl+Y)">↷ 重做</button>
+      <button id="btnRedo" title="恢复（Excel 式重做）(Ctrl+Y / Ctrl+Shift+Z)">↷ 恢复</button>
       <div class="sep"></div>
       <button id="btnMove" class="on" title="移动工具">✥ 移动</button>
       <button id="btnRotate" title="旋转工具">⟳ 旋转</button>
@@ -573,7 +573,7 @@ header .ico{ font-size:13px; }
 <script>
 (function(){
 'use strict';
-window.__appVersion='v66';
+window.__appVersion='v67';
 /* v59：verTag 徽标静态写死为 v54 从未同步 → 把版本号真正写到页面徽标上，避免误判缓存/部署。 */
 (function(){var vt=document.getElementById('verTag');if(vt)vt.textContent=window.__appVersion;})();
 var $=function(s){return document.querySelector(s)};
@@ -1380,17 +1380,17 @@ function pushHistory(){
   histIdx=histStack.length-1;updateHistBtn();
 }
 function applyHistRaw(s){histLock=true;try{loadData(JSON.parse(s));}catch(e){}histLock=false;updateHistBtn();}
-// v65：撤销后在提示条内嵌一个可点的「↩ 返回」按钮，误撤销时一键恢复（等同重做）
+// v67：撤销后提示条内嵌「↩ 恢复」按钮，和 Excel 一样撤销完可以直接点恢复（等同重做）
 function tipUndo(){
   var b=$('#tipbar');if(!b)return;
-  b.innerHTML='已撤销 · 误撤销了？ <button type="button" class="undobtn" id="undoReturnBtn">↩ 返回</button>';
+  b.innerHTML='已撤销 · <button type="button" class="undobtn" id="undoReturnBtn">↩ 恢复</button>';
   b.style.display='block';
   clearTimeout(tip._t);
-  tip._t=setTimeout(function(){b.style.display='none';b.innerHTML='';},6000);
+  tip._t=setTimeout(function(){b.style.display='none';b.innerHTML='';},10000);
   var btn=$('#undoReturnBtn');if(btn)btn.onclick=function(){redo();};
 }
 function undo(){if(histIdx<=0){tip('没有可撤销的操作');return;}histIdx--;applyHistRaw(histStack[histIdx]);tipUndo();}
-function redo(){if(histIdx>=histStack.length-1){tip('没有可重做的操作');return;}histIdx++;applyHistRaw(histStack[histIdx]);tip('已恢复：'+(histIdx)+'/'+(histStack.length-1));}
+function redo(){if(histIdx>=histStack.length-1){tip('没有可恢复的操作');return;}histIdx++;applyHistRaw(histStack[histIdx]);tip('已恢复：'+(histIdx)+'/'+(histStack.length-1));}
 function updateHistBtn(){
   var u=$('#btnUndo'),r=$('#btnRedo');if(!u||!r)return;
   var canUndo=histIdx>0,canRedo=histIdx<histStack.length-1;
