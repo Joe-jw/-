@@ -335,7 +335,7 @@ header .ico{ font-size:13px; }
 <div id="app">
   <header>
     <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i></span><span class="btxt">FACTORY LAYOUT<span class="sub">3D PLANNING STUDIO</span></span></div>
-    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v62</b></div>
+    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v63</b></div>
     <div class="grow"></div>
     <button class="topbtn" id="btnImportModel">⬆ 导入模型</button>
     <button class="topbtn" id="btnImportDxf">⬒ 导入CAD</button>
@@ -536,7 +536,7 @@ header .ico{ font-size:13px; }
 
 <div class="modal" id="copyModal"><div class="box"><h2>复制 / 整组复制</h2><p id="copyDesc"></p><div class="row"><div><label>X 偏移（米）</label><input type="number" id="copyDx" step="0.1" value="1"></div><div><label>Z 偏移（米）</label><input type="number" id="copyDz" step="0.1" value="0"></div></div><label style="display:flex;gap:6px;align-items:center;font-size:11.5px;color:#5d6b7a;margin-bottom:6px"><input type="checkbox" id="copySnap" checked style="width:auto"> 偏移量按当前栅格（<span id="copyStep">0.1</span> m）吸附</label><div class="foot"><button id="copyCancel">取消</button><button class="pri" id="copyOk">确认复制</button></div></div></div>
 <div class="modal" id="saveNameModal"><div class="box" style="width:430px"><h2>保存方案</h2><p>给这次保存起个名字，方便在右侧「存档」里找到并直接打开；同名会覆盖更新。</p><div class="row" style="grid-template-columns:1fr"><div><label>方案名称</label><input type="text" id="saveNameInput" maxlength="40" placeholder="例如：一层装配线布局"></div></div><div class="foot"><button id="saveNameQuick">快速保存（沿用当前名）</button><button id="saveNameCancel">取消</button><button class="pri" id="saveNameOk">保存</button></div></div></div>
-<div class="modal" id="arrayModal"><div class="box"><h2>阵列</h2><p id="arrayDesc"></p><div class="row"><div><label>列数（沿 X）</label><input type="number" id="arrNx" min="1" max="60" step="1" value="3"></div><div><label>行数（沿 Z）</label><input type="number" id="arrNz" min="1" max="60" step="1" value="1"></div><div><label>列间距 X（米）</label><input type="number" id="arrDx" min="0" step="0.1" value="2"></div><div><label>行间距 Z（米）</label><input type="number" id="arrDz" min="0" step="0.1" value="2"></div></div><div style="font-size:11.5px;color:#5d6b7a;margin-bottom:4px" id="arrayHint"></div><div class="foot"><button id="arrCancel">取消</button><button class="pri" id="arrOk">生成阵列</button></div></div></div>
+<div class="modal" id="arrayModal"><div class="box"><h2>阵列</h2><p id="arrayDesc"></p><div style="font-size:11.5px;color:#5d6b7a;margin-bottom:8px;line-height:1.6">此处填写<b>净距</b>（相邻物件之间的空隙距离），程序会自动加上物件自身尺寸，换算成中心距。例：柱子宽 0.5 m、净距 3 m → 中心距 3.5 m。多选时按整组的总尺寸换算。</div><div class="row"><div><label>列数（沿 X）</label><input type="number" id="arrNx" min="1" max="60" step="1" value="3"></div><div><label>行数（沿 Z）</label><input type="number" id="arrNz" min="1" max="60" step="1" value="1"></div><div><label>列净距 X（米）</label><input type="number" id="arrDx" min="0" step="0.1" value="0.5"></div><div><label>行净距 Z（米）</label><input type="number" id="arrDz" min="0" step="0.1" value="0.5"></div></div><div style="font-size:11.5px;color:#5d6b7a;margin-bottom:4px" id="arrayHint"></div><div class="foot"><button id="arrCancel">取消</button><button class="pri" id="arrOk">生成阵列</button></div></div></div>
 
 <div class="modal" id="modal"><div class="box"><h2 id="mTitle">方案数据</h2><p id="mDesc"></p><textarea id="mText" spellcheck="false"></textarea><div class="foot"><button id="mCancel">取消</button><button class="pri" id="mOk">确定</button></div></div></div>
 <div class="modal" id="nameModal"><div class="box"><h2 id="nameTitle">重命名</h2><p>名称会保存在当前浏览器的构件库中。</p><div class="row"><div><label>名称</label><input type="text" id="nameText"></div></div><div class="foot"><button id="nameCancel">取消</button><button class="pri" id="nameOk">确定</button></div></div></div>
@@ -570,7 +570,7 @@ header .ico{ font-size:13px; }
 <script>
 (function(){
 'use strict';
-window.__appVersion='v62';
+window.__appVersion='v63';
 /* v59：verTag 徽标静态写死为 v54 从未同步 → 把版本号真正写到页面徽标上，避免误判缓存/部署。 */
 (function(){var vt=document.getElementById('verTag');if(vt)vt.textContent=window.__appVersion;})();
 var $=function(s){return document.querySelector(s)};
@@ -2501,7 +2501,7 @@ function duplicateObject(o,x,z,collect){
   if(collect)collect.push(no);
   return no;
 }
-var copyLast={dx:1,dz:0},arrayCfg={nx:3,nz:1,dx:2,dz:2};
+var copyLast={dx:1,dz:0},arrayCfg={nx:3,nz:1,gx:0.5,gz:0.5};
 function openCopyModal(){
   if(!selection.length){toast('请先选中要复制的对象');return;}
   if(selection.some(function(o){return o.locked;})){toast('选中对象中有锁定对象，请先解锁');return;}
@@ -2528,25 +2528,38 @@ function openArrayModal(){
   if(!selection.length){toast('请先选中要阵列的对象');return;}
   if(selection.some(function(o){return o.locked;})){toast('选中对象中有锁定对象，请先解锁');return;}
   $('#arrayDesc').textContent=selection.length===1&&selected&&selected.group?'以当前组合为源，按「列数×行数」复制成矩形阵列（含原位，共 列×行 份）。':'以当前选中内容为源，按「列数×行数」复制成矩形阵列（含原位，共 列×行 份）。';
-  $('#arrNx').value=arrayCfg.nx;$('#arrNz').value=arrayCfg.nz;$('#arrDx').value=arrayCfg.dx;$('#arrDz').value=arrayCfg.dz;
+  $('#arrNx').value=arrayCfg.nx;$('#arrNz').value=arrayCfg.nz;$('#arrDx').value=arrayCfg.gx;$('#arrDz').value=arrayCfg.gz;
   updateArrayHint();$('#arrayModal').style.display='flex';
+}
+// v63：选中源在 X / Z 方向的世界尺寸（包围盒，已计入旋转），用于「净距 → 中心距」换算
+function arraySourceSize(){
+  var b=selectionBox();
+  if(!b)return {x:0,z:0};
+  return {x:Math.max(0,b.max.x-b.min.x),z:Math.max(0,b.max.z-b.min.z)};
 }
 function readArrayCfg(){
   var nx=Math.max(1,Math.min(60,Math.round(parseFloat($('#arrNx').value)||1)));
   var nz=Math.max(1,Math.min(60,Math.round(parseFloat($('#arrNz').value)||1)));
-  var dx=Math.max(0,parseFloat($('#arrDx').value)||0),dz=Math.max(0,parseFloat($('#arrDz').value)||0);
-  return {nx:nx,nz:nz,dx:dx,dz:dz};
+  var gx=Math.max(0,parseFloat($('#arrDx').value)||0),gz=Math.max(0,parseFloat($('#arrDz').value)||0);
+  var sz=arraySourceSize();
+  // 中心距 = 净距 + 物件尺寸（含旋转后的包围盒）
+  var dx=+(gx+sz.x).toFixed(3),dz=+(gz+sz.z).toFixed(3);
+  return {nx:nx,nz:nz,gx:gx,gz:gz,dx:dx,dz:dz,sz:sz};
 }
 function updateArrayHint(){
-  var c=readArrayCfg();$('#arrayHint').textContent='将新增 '+(c.nx*c.nz-1)*selection.length+' 个副本，共 '+c.nx+' 列 × '+c.nz+' 行（含原位）';
+  var c=readArrayCfg();
+  var px=c.nx>1?('列：净距 '+c.gx+' + 物宽 '+c.sz.x.toFixed(2)+' = 中心距 '+c.dx.toFixed(2)+' m'):'';
+  var pz=c.nz>1?('行：净距 '+c.gz+' + 物深 '+c.sz.z.toFixed(2)+' = 中心距 '+c.dz.toFixed(2)+' m'):'';
+  var conv=[px,pz].filter(Boolean).join('　｜　');
+  $('#arrayHint').innerHTML=(conv?('<b style="color:#2f7fb8">'+conv+'</b><br>'):'')+'将新增 '+(c.nx*c.nz-1)*selection.length+' 个副本，共 '+c.nx+' 列 × '+c.nz+' 行（含原位）';
 }
 ['arrNx','arrNz','arrDx','arrDz'].forEach(function(id){var el=$('#'+id);if(el)el.addEventListener('input',updateArrayHint);});
 function doArray(){
   var c=readArrayCfg();
   if(c.nx===1&&c.nz===1){toast('列数与行数至少有一个大于 1');return;}
-  if(c.nx>1&&c.dx<=0){toast('列间距必须大于 0');return;}
-  if(c.nz>1&&c.dz<=0){toast('行间距必须大于 0');return;}
-  $('#arrayModal').style.display='none';arrayCfg=c;
+  if(c.nx>1&&c.dx<=0){toast('列中心距（净距+物宽）必须大于 0');return;}
+  if(c.nz>1&&c.dz<=0){toast('行中心距（净距+物深）必须大于 0');return;}
+  $('#arrayModal').style.display='none';arrayCfg={nx:c.nx,nz:c.nz,gx:c.gx,gz:c.gz};
   var base=selection.slice(),made=[];
   histLock=true;
   for(var i=0;i<c.nx;i++)for(var j=0;j<c.nz;j++){
@@ -2556,7 +2569,7 @@ function doArray(){
   histLock=false;
   if(made.length)selectMany(made);
   renderObjList();updateStats();pushHistory();
-  toast('已生成阵列：新增 '+made.length+' 个对象（'+c.nx+' 列 × '+c.nz+' 行）');
+  toast('已生成阵列：新增 '+made.length+' 个对象（'+c.nx+' 列 × '+c.nz+' 行，净距 X '+c.gx+' / Z '+c.gz+' m）');
 }
 function toggleLock(o){o.locked=!o.locked;if(o.locked)tc.detach();else if(selection.length===1)tc.attach(o.mesh);if(selected===o)tc.enabled=!o.locked;renderProp();pushHistory();tip(o.locked?'已锁定：不可拖动':'已解锁');}
 function toggleVisible(o){o.visible=(o.visible===false);o.mesh.visible=o.visible;if(o.visible!==false)updateSelHighlight();renderProp();renderSceneTree();pushHistory();tip(o.visible===false?'已隐藏对象':'已显示对象');}
