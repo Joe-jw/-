@@ -338,7 +338,7 @@ header .ico{ font-size:13px; }
 <div id="app">
   <header>
     <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i></span><span class="btxt">FACTORY LAYOUT<span class="sub">3D PLANNING STUDIO</span></span></div>
-    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v67</b></div>
+    <div class="projchip" title="当前方案"><span class="savedot"></span>项目：<span id="projName" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">三维模拟布局图</span> <b id="verTag" style="color:#2f7fb8;font-weight:700;margin-left:4px">v68</b></div>
     <div class="grow"></div>
     <button class="topbtn" id="btnImportModel">⬆ 导入模型</button>
     <button class="topbtn" id="btnImportDxf">⬒ 导入CAD</button>
@@ -573,7 +573,7 @@ header .ico{ font-size:13px; }
 <script>
 (function(){
 'use strict';
-window.__appVersion='v67';
+window.__appVersion='v68';
 /* v59：verTag 徽标静态写死为 v54 从未同步 → 把版本号真正写到页面徽标上，避免误判缓存/部署。 */
 (function(){var vt=document.getElementById('verTag');if(vt)vt.textContent=window.__appVersion;})();
 var $=function(s){return document.querySelector(s)};
@@ -3970,6 +3970,12 @@ function importDxf(text){
 
 /* ============ 保存 / 打开 ============ */
 function serialize(){return JSON.stringify({v:4,name:'三维模拟布局图',objects:objects.map(function(o){
+  /* v68：以 mesh 实际变换为准——某些旋转路径只改了 mesh.rotation.y 没同步回 o.ry，
+     若直接存 o.ry 会存到旋转前的旧角度，重开后朝向回退。这里保存前把位置/朝向从 mesh 同步回属性。 */
+  if(o.mesh){
+    o.x=+o.mesh.position.x.toFixed(3);o.z=+o.mesh.position.z.toFixed(3);
+    o.ry=+o.mesh.rotation.y.toFixed(6);
+  }
   var c={id:o.id,name:o.name,type:o.type,shape:o.shape,g:o.g,w:o.w,d:o.d,h:o.h,color:o.color,x:o.x,y:(o.mesh&&o.mesh.position.y)||0,z:o.z,ry:o.ry,opacity:o.opacity,locked:o.locked};
   if(o.visible===false)c.visible=false;
   if(o.showName===false)c.showName=false;
