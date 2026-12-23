@@ -573,7 +573,12 @@ header .ico{ font-size:13px; }
 <script>
 (function(){
 'use strict';
-window.__appVersion='v68';
+window.__appVersion='v69';
+/* v69：旋转朝向统一以四元数保存/恢复。欧拉角在 180° 附近会分解为 (-180°,0,-180°)，
+   rotation.y 变成 0，导致只存 ry 的存档重开后“回到旋转前”。 */
+var Y_AXIS=new THREE.Vector3(0,1,0);
+function yawQuat(rad){return new THREE.Quaternion().setFromAxisAngle(Y_AXIS,rad||0);}
+function normAngle(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;}
 /* v59：verTag 徽标静态写死为 v54 从未同步 → 把版本号真正写到页面徽标上，避免误判缓存/部署。 */
 (function(){var vt=document.getElementById('verTag');if(vt)vt.textContent=window.__appVersion;})();
 var $=function(s){return document.querySelector(s)};
@@ -1315,7 +1320,7 @@ var tc=new THREE.TransformControls(camera,renderer.domElement); tc.setSize(1.05)
 tc.addEventListener('dragging-changed',function(e){
   orbit.enabled=!e.value;
   // v52：新一次拖动开始，清除上次"已脱离"标记，允许重新吸附到墙
-  if(e.value&&selected&&isOpen(selected))selected._dragDetached=false;
+  if(e.value&&selected){selected._dragDetached=false;selected._lastGizmoY=selected.mesh?selected.mesh.rotation.y:0;}
   if(!e.value&&selected){
     // v61：旋转工具拖动结束不再把门窗吸回墙面（否则旋转会被墙面朝向覆盖，永远转不动）
     var _rotMode=(tc.getMode&&tc.getMode()==='rotate');
@@ -1338,7 +1343,10 @@ tc.addEventListener('objectChange',function(){
     if(tc.getMode&&tc.getMode()==='rotate'){
       // v61：旋转工具下不再把门/窗吸回墙面——嵌墙的门窗开始旋转即脱离墙体（墙洞自动补上），变成自由旋转
       if(selected.mount){unmountWindow(selected);tip((selected.shape==='door'?'门':'窗')+'已脱离墙体，可自由旋转（拖回墙边可重新嵌入）',2600);}
-      selected.ry=+selected.mesh.rotation.y.toFixed(3);
+      // v69：以增量累加连续水平角，避免欧拉角在 ±180° 处跳变使 o.ry 归零
+      var _curY=selected.mesh.rotation.y,_prevY=(selected._lastGizmoY===undefined)?_curY:selected._lastGizmoY;
+      selected.ry=+((selected.ry||0)+normAngle(_curY-_prevY)).toFixed(6);
+      selected._lastGizmoY=_curY;
     }
     else if(!autoSnapOpen(selected,2.2))onWindowMoved(selected);
   }
@@ -1442,7 +1450,9 @@ function addObject(cfg){
   else if(shape==='wall'){stub.mount=null;mesh=buildWallMesh(stub);}
   else{mesh=buildShape(shape,w,d,h,cfg.color);}
   mesh.position.set(cfg.x||0,cfg.mount? (cfg.mount.sill||0):(cfg.y||0),cfg.z||0);
-  mesh.rotation.y=cfg.ry||0;mesh.userData.id=cfg.id;
+  if(cfg.q&&cfg.q.length===4)mesh.quaternion.set(cfg.q[0],cfg.q[1],cfg.q[2],cfg.q[3]);
+  else mesh.quaternion.copy(yawQuat(cfg.ry||0));
+  mesh.userData.id=cfg.id;
   mesh.traverse(function(n){if(n.isMesh&&!n.userData.isGlass){n.castShadow=true;n.receiveShadow=true;}});
   var label=makeLabel(cfg.name,cfg.color);label.position.set(0,h+0.28,0);mesh.add(label);mesh.userData.label=label;
   scene.add(mesh);
@@ -1457,7 +1467,7 @@ function rebuildMesh(o){
   if(o.group)return;
   var old=o.mesh;scene.remove(old);disposeMesh(old);if(selected===o)tc.detach();
   var mesh=o.shape==='wall'?buildWallMesh(o):buildShape(o.shape,o.w,o.d,o.h,o.color);
-  mesh.position.set(o.x,(o.mount?o.mount.sill:0)||0,o.z);mesh.rotation.y=o.ry;mesh.userData.id=o.id;
+  mesh.position.set(o.x,(o.mount?o.mount.sill:0)||0,o.z);mesh.quaternion.copy(yawQuat(o.ry||0));mesh.userData.id=o.id;
   var label=makeLabel(o.name,o.color);label.position.set(0,o.h+0.28,0);mesh.add(label);mesh.userData.label=label;
   mesh.visible=(o.visible!==false);
   scene.add(mesh);o.mesh=mesh;applyLabelVisibility();if(selected===o)selectOne(o);renderObjList();
@@ -1586,7 +1596,7 @@ function houseMount(openObj,wall,u,sill){
   openObj.z=+(wall.z+uLen*Math.sin(ry)).toFixed(2);
   openObj.ry=ry;
   openObj.mesh.position.set(openObj.x,sill,openObj.z);
-  openObj.mesh.rotation.y=ry;
+  openObj.mesh.quaternion.copy(yawQuat(ry));
 }
 function buildHouse(){
   var p=houseParams();
@@ -1668,7 +1678,7 @@ function mountWindow(win,wall,keepSill){
   win.x=+(wall.x+uLen*Math.cos(ry)).toFixed(2);
   win.z=+(wall.z+uLen*Math.sin(ry)).toFixed(2);
   win.ry=ry;
-  win.mesh.position.set(win.x,sill,win.z);win.mesh.rotation.y=ry;
+  win.mesh.position.set(win.x,sill,win.z);win.mesh.quaternion.copy(yawQuat(ry));
   rebuildMesh(win);refreshWallHoles(wall);
   drawDim(win);renderProp();
   tip((win.shape==='door'?'门':'窗户')+'已嵌入墙体'+(win.shape==='door'?'':'（窗台 '+sill.toFixed(2)+' m）'));return true;
@@ -1691,7 +1701,7 @@ function embedInto(win,wall,u,sill){
   win.x=+(wall.x+uLen*Math.cos(ry)).toFixed(2);
   win.z=+(wall.z+uLen*Math.sin(ry)).toFixed(2);
   win.ry=ry;
-  win.mesh.position.set(win.x,s,win.z);win.mesh.rotation.y=ry;
+  win.mesh.position.set(win.x,s,win.z);win.mesh.quaternion.copy(yawQuat(ry));
   rebuildMesh(win);refreshWallHoles(wall);
   drawDim(win);renderProp();
   return true;
@@ -1743,7 +1753,7 @@ function reflowOpeningsOnWall(wall){
     o.x=+(wall.x+uLen*Math.cos(ry)).toFixed(2);
     o.z=+(wall.z+uLen*Math.sin(ry)).toFixed(2);
     o.ry=ry;
-    o.mesh.position.x=o.x;o.mesh.position.z=o.z;o.mesh.rotation.y=ry;
+    o.mesh.position.x=o.x;o.mesh.position.z=o.z;o.mesh.quaternion.copy(yawQuat(ry));
     o._holeDirty=true;
   });
   refreshWallHoles(wall);
@@ -1762,7 +1772,7 @@ function onWindowMoved(win){
   var ry=wall.ry||0,uLen=u*wall.w;
   win.mesh.position.x=wall.x+uLen*Math.cos(ry);
   win.mesh.position.z=wall.z+uLen*Math.sin(ry);
-  win.mesh.rotation.y=ry;
+  win.mesh.quaternion.copy(yawQuat(ry));
   win.x=+win.mesh.position.x.toFixed(2);win.z=+win.mesh.position.z.toFixed(2);win.ry=ry;
   if(changed||dirty){refreshWallHoles(wall);win._holeDirty=false;}
 }
@@ -1783,7 +1793,7 @@ function autoSnapOpen(o,maxDist){
     var ry=wall.ry||0,uLen=u*wall.w;
     o.mesh.position.x=wall.x+uLen*Math.cos(ry);
     o.mesh.position.z=wall.z+uLen*Math.sin(ry);
-    o.mesh.rotation.y=ry;
+    o.mesh.quaternion.copy(yawQuat(ry));
     o.x=+o.mesh.position.x.toFixed(2);o.z=+o.mesh.position.z.toFixed(2);o.ry=ry;
   }
   if(!o._holeChecked){o._holeDirty=true;o._holeChecked=true;}
@@ -1797,7 +1807,7 @@ function onWallMoved(wall){
     var ry=wall.ry||0,uLen=win.mount.u*wall.w;
     win.x=+(wall.x+uLen*Math.cos(ry)).toFixed(2);
     win.z=+(wall.z+uLen*Math.sin(ry)).toFixed(2);
-    win.ry=ry;win.mesh.position.set(win.x,win.mount.sill,win.z);win.mesh.rotation.y=ry;
+    win.ry=ry;win.mesh.position.set(win.x,win.mount.sill,win.z);win.mesh.quaternion.copy(yawQuat(ry));
   });
 }
 function removeObject(o){
@@ -1868,13 +1878,15 @@ function selectMany(arr,additive){
 }
 function syncFromMesh(){
   if(!selected)return;
-  selected.x=+selected.mesh.position.x.toFixed(2);selected.z=+selected.mesh.position.z.toFixed(2);selected.ry=+selected.mesh.rotation.y.toFixed(3);
+  selected.x=+selected.mesh.position.x.toFixed(2);selected.z=+selected.mesh.position.z.toFixed(2);
+  /* v69：o.ry 是连续水平角，由各旋转路径维护；不再用 mesh.rotation.y 覆盖，避免 180° 时归零 */
 }
 function applySnap(o){
   if(!snapOn||!o)return;var s=snapStep;
   o.mesh.position.x=Math.round(o.mesh.position.x/s)*s;o.mesh.position.z=Math.round(o.mesh.position.z/s)*s;
-  o.mesh.rotation.y=Math.round(o.mesh.rotation.y/(Math.PI/12))*(Math.PI/12);
-  o.x=+o.mesh.position.x.toFixed(2);o.z=+o.mesh.position.z.toFixed(2);o.ry=+o.mesh.rotation.y.toFixed(3);
+  var sy=Math.round((o.ry||0)/(Math.PI/12))*(Math.PI/12);
+  o.mesh.quaternion.premultiply(yawQuat(normAngle(sy-(o.ry||0))));
+  o.x=+o.mesh.position.x.toFixed(2);o.z=+o.mesh.position.z.toFixed(2);o.ry=+sy.toFixed(6);
 }
 
 /* ===== 防重叠：放下时自动错开（v20） =====
@@ -2436,11 +2448,11 @@ function buildGroupRoot(childCfg,ry){
     if(ch.type==='model'&&ch.modelData)return;
     var stub={w:ch.w||1,d:ch.d||1,h:ch.h||1,color:ch.color,id:-1};
     var m=ch.shape==='wall'?buildWallMesh(stub):buildShape(ch.shape||'box',stub.w,stub.d,stub.h,ch.color);
-    m.position.set(ch.x||0,ch.y||0,ch.z||0);m.rotation.y=ch.ry||0;
+    m.position.set(ch.x||0,ch.y||0,ch.z||0);m.quaternion.copy(yawQuat(ch.ry||0));
     m.traverse(function(n){if(n.isMesh&&!n.userData.isGlass){n.castShadow=true;n.receiveShadow=true;}});
     grp.add(m);
   });
-  grp.rotation.y=ry||0;return grp;
+  grp.quaternion.copy(yawQuat(ry||0));return grp;
 }
 function makeGroup(){
   if(selection.length<2){toast('请先框选或按住 Shift 多选至少 2 个对象');return;}
@@ -2959,8 +2971,9 @@ function rotateSelection(deg){
     var dx=o.mesh.position.x-center.x,dz=o.mesh.position.z-center.z;
     o.x=+(center.x+dx*cos+dz*sin).toFixed(3);
     o.z=+(center.z-dx*sin+dz*cos).toFixed(3);
-    o.ry=+(o.ry+rad).toFixed(6);
-    o.mesh.position.x=o.x;o.mesh.position.z=o.z;o.mesh.rotation.y=o.ry;
+    o.ry=+((o.ry||0)+rad).toFixed(6);
+    o.mesh.position.x=o.x;o.mesh.position.z=o.z;
+    o.mesh.quaternion.premultiply(yawQuat(rad)); /* v69：绕世界 Y 轴累加，避免欧拉角 180° 跳变 */
   });
   objects.forEach(function(o){if(o.shape==='wall'){onWallMoved(o);refreshWallHoles(o);}else if(isOpen(o)&&list.indexOf(o)>=0)onWindowMoved(o);});
   refreshSelHighlight();if(selected)drawDim(selected);renderProp();renderObjList();updateStats();pushHistory();
@@ -3171,7 +3184,7 @@ function renderProp(){
   function setRot(deg){
     // v61：嵌墙的门/窗要转角度，先脱离墙体（补上墙洞），否则 onWindowMoved 会把朝向改回墙面
     if(isOpen(o)&&o.mount){unmountWindow(o);tip((o.shape==='door'?'门':'窗')+'已脱离墙体并旋转（拖回墙边可重新嵌入）',2400);}
-    o.ry=deg*Math.PI/180;o.mesh.rotation.y=o.ry;var inp=$('#pR');if(inp)inp.value=Math.round(deg);if(isOpen(o))onWindowMoved(o);else if(o.shape==='wall'){onWallMoved(o);refreshWallHoles(o);}pushHistory();}
+    o.ry=deg*Math.PI/180;o.mesh.quaternion.copy(yawQuat(o.ry));var inp=$('#pR');if(inp)inp.value=Math.round(deg);if(isOpen(o))onWindowMoved(o);else if(o.shape==='wall'){onWallMoved(o);refreshWallHoles(o);}pushHistory();}
   var curDeg=Math.round(o.ry*180/Math.PI);
   $('#pRot90').onclick=function(){setRot(curDeg+90);};
   $('#pRotN90').onclick=function(){setRot(curDeg-90);};
@@ -3198,7 +3211,7 @@ function renderProp(){
   $('#pX').onchange=function(){o.x=parseFloat(this.value)||0;o.mesh.position.x=o.x;if(isOpen(o))onWindowMoved(o);else if(o.shape==='wall')onWallMoved(o);drawDim(o);pushHistory();};
   $('#pY').onchange=function(){var v=parseFloat(this.value)||0;o.mesh.position.y=v;if(o.shape==='window'&&o.mount){o.mount.sill=+v.toFixed(2);var w=objects.filter(function(x){return x.id===o.mount.wallId;})[0];if(w)refreshWallHoles(w);}drawDim(o);pushHistory();};
   $('#pZ').onchange=function(){o.z=parseFloat(this.value)||0;o.mesh.position.z=o.z;if(isOpen(o))onWindowMoved(o);else if(o.shape==='wall')onWallMoved(o);drawDim(o);pushHistory();};
-  $('#pR').onchange=function(){if(isOpen(o)&&o.mount){unmountWindow(o);tip((o.shape==='door'?'门':'窗')+'已脱离墙体并旋转（拖回墙边可重新嵌入）',2400);}o.ry=(parseFloat(this.value)||0)*Math.PI/180;o.mesh.rotation.y=o.ry;if(isOpen(o))onWindowMoved(o);else if(o.shape==='wall'){onWallMoved(o);refreshWallHoles(o);}pushHistory();};
+  $('#pR').onchange=function(){if(isOpen(o)&&o.mount){unmountWindow(o);tip((o.shape==='door'?'门':'窗')+'已脱离墙体并旋转（拖回墙边可重新嵌入）',2400);}o.ry=(parseFloat(this.value)||0)*Math.PI/180;o.mesh.quaternion.copy(yawQuat(o.ry));if(isOpen(o))onWindowMoved(o);else if(o.shape==='wall'){onWallMoved(o);refreshWallHoles(o);}pushHistory();};
   $('#pZone').onchange=function(){o.g=this.value;updateStats();pushHistory();};
   $('#pOp').oninput=function(){var v=parseFloat(this.value)/100;o.opacity=v;$('#pOpV').textContent=this.value+'%';o.mesh.traverse(function(n){if(n.isMesh&&n.material&&!n.userData.isGlass){n.material.transparent=v<1;n.material.opacity=v;}});pushHistorySoon();};
   var pSwEl=$('#pSw');if(pSwEl&&!isModel&&!isGroup)pSwEl.querySelectorAll('i').forEach(function(el){el.onclick=function(){o.color=this.getAttribute('data-c');rebuildMesh(o);if(o.shape==='wall')refreshWallHoles(o);var cc=$('#pCurColor'),hv=$('.hexval');if(cc)cc.style.background=o.color;if(hv)hv.textContent=o.color.toUpperCase();pSwEl.querySelectorAll('i').forEach(function(x){x.classList.remove('on');});this.classList.add('on');pushHistory();};});
@@ -3239,7 +3252,12 @@ function setTool(mode){
   var ba=$('#btnArea');if(ba)ba.classList.toggle('on',mode==='area');
   tc.visible=(mode==='translate'||mode==='rotate');
   tc.enabled=(mode!=='stretch')&&!(selected&&selected.locked);
-  if(tc.visible){tc.setMode(mode==='rotate'?'rotate':'translate');if(selected)tc.attach(selected.mesh);}else tc.detach();
+  if(tc.visible){
+    tc.setMode(mode==='rotate'?'rotate':'translate');
+    /* v69：旋转工具只保留 Y 轴水平圆环，避免自由旋转产生 X/Z 倾斜与欧拉角 180° 跳变 */
+    if(tc._gizmo){tc._gizmo.showX=(mode!=='rotate');tc._gizmo.showY=true;tc._gizmo.showZ=(mode!=='rotate');}
+    if(selected)tc.attach(selected.mesh);
+  }else tc.detach();
   if(stretchMode){
     if(canStretch(selected))buildStretchHandles(selected);
     else clearStretchHandles();
@@ -3490,7 +3508,7 @@ function prepareModel(root,fmt,opt){
   return{root:wrap,w:sz.x,d:sz.z,h:sz.y,scale:s,rawMax:rawMax,unit:resolved};
 }
 function placeModel(root,w,d,h,name,fmt,du,x,z,ry,cb,ms,fixedId,noHist){
-  var o=addObject({id:(fixedId||uid++),name:name,type:'model',shape:'box',w:w,d:d,h:h,color:'#9a8fa3',x:x||0,z:z||0,ry:ry||0,root:root,modelData:du,modelFmt:fmt,modelScale:ms&&ms.scale,modelUnit:ms&&ms.unit,noHist:!!noHist});
+  var o=addObject({id:(fixedId||uid++),name:name,type:'model',shape:'box',w:w,d:d,h:h,color:'#9a8fa3',x:x||0,z:z||0,ry:ry||0,q:ms&&ms.q,root:root,modelData:du,modelFmt:fmt,modelScale:ms&&ms.scale,modelUnit:ms&&ms.unit,noHist:!!noHist});
   selectOne(o);if(cb)cb(o);
 }
 function parseModelData(du,fmt,cb,opt){
@@ -3969,14 +3987,17 @@ function importDxf(text){
 }
 
 /* ============ 保存 / 打开 ============ */
-function serialize(){return JSON.stringify({v:4,name:'三维模拟布局图',objects:objects.map(function(o){
-  /* v68：以 mesh 实际变换为准——某些旋转路径只改了 mesh.rotation.y 没同步回 o.ry，
-     若直接存 o.ry 会存到旋转前的旧角度，重开后朝向回退。这里保存前把位置/朝向从 mesh 同步回属性。 */
+function serialize(){return JSON.stringify({v:5,name:'三维模拟布局图',objects:objects.map(function(o){
+  /* v69：o.ry 为由旋转路径维护的连续水平角；另存完整四元数 q，重开时优先按 q 恢复朝向。
+     不再用 mesh.rotation.y 覆盖 o.ry——欧拉分解在 180° 处会给出 (-180,0,-180)，ry=0 造成存档回退。 */
   if(o.mesh){
     o.x=+o.mesh.position.x.toFixed(3);o.z=+o.mesh.position.z.toFixed(3);
-    o.ry=+o.mesh.rotation.y.toFixed(6);
+    /* 自愈：从四元数反推水平朝向，若 o.ry 缺失或与真实朝向差 >90° 则校正（如 180° 分解跳变） */
+    var _f=new THREE.Vector3(1,0,0).applyQuaternion(o.mesh.quaternion),_inferred=Math.atan2(-_f.z,_f.x);
+    if(o.ry===undefined||o.ry===null||Math.abs(normAngle((o.ry||0)-_inferred))>0.2)o.ry=+_inferred.toFixed(6);
   }
   var c={id:o.id,name:o.name,type:o.type,shape:o.shape,g:o.g,w:o.w,d:o.d,h:o.h,color:o.color,x:o.x,y:(o.mesh&&o.mesh.position.y)||0,z:o.z,ry:o.ry,opacity:o.opacity,locked:o.locked};
+  if(o.mesh&&o.mesh.quaternion)c.q=o.mesh.quaternion.toArray().map(function(v){return +v.toFixed(6);});
   if(o.visible===false)c.visible=false;
   if(o.showName===false)c.showName=false;
   if(o.meta)c.meta=o.meta;
@@ -4246,9 +4267,9 @@ function loadData(data){
   if(_maxId>=uid)uid=_maxId+1;
   _list.forEach(function(c){
     if(c.group&&c.childCfg){rebuildGroup(c);}
-    else if(c.type==='model'&&c.modelData){var mopt=(c.modelScale>0)?{scale:c.modelScale,unit:c.modelUnit||'custom'}:{unit:c.modelUnit||'auto'};importModelFromData(c.modelData,c.modelFmt,c.name,c.x,c.z,c.ry,null,mopt,c.id,true);}
+    else if(c.type==='model'&&c.modelData){var mopt=(c.modelScale>0)?{scale:c.modelScale,unit:c.modelUnit||'custom',q:c.q}:{unit:c.modelUnit||'auto',q:c.q};importModelFromData(c.modelData,c.modelFmt,c.name,c.x,c.z,c.ry,null,mopt,c.id,true);}
     else{
-      var no=addObject({id:c.id||uid++,name:c.name,type:c.type,shape:c.shape||'box',g:c.g,w:c.w,d:c.d,h:c.h,color:c.color,x:c.x,z:c.z,ry:c.ry,mount:c.mount});
+      var no=addObject({id:c.id||uid++,name:c.name,type:c.type,shape:c.shape||'box',g:c.g,w:c.w,d:c.d,h:c.h,color:c.color,x:c.x,z:c.z,ry:c.ry,q:c.q,mount:c.mount});
       if(c.mount)no.mount=c.mount;
       if(c.y)no.mesh.position.y=c.y;
       if(c.opacity!==undefined){no.opacity=c.opacity;if(c.opacity<1)no.mesh.traverse(function(n){if(n.isMesh&&n.material&&!n.userData.isGlass){n.material.transparent=true;n.material.opacity=c.opacity;}});}
@@ -4276,7 +4297,7 @@ function loadData(data){
 function rebuildGroup(c){
   var grp=buildGroupRoot(c.childCfg,c.ry);
   grp.position.set(c.x||0,0,c.z||0);
-  var go=addObject({id:c.id||uid++,name:c.name,type:'group',root:grp,x:c.x,z:c.z,ry:c.ry||0,color:c.color||'#6f8fb0',childCfg:c.childCfg,w:c.w,d:c.d,h:c.h});
+  var go=addObject({id:c.id||uid++,name:c.name,type:'group',root:grp,x:c.x,z:c.z,ry:c.ry||0,q:c.q,color:c.color||'#6f8fb0',childCfg:c.childCfg,w:c.w,d:c.d,h:c.h});
   if(c.opacity!==undefined&&c.opacity<1){go.opacity=c.opacity;go.mesh.traverse(function(n){if(n.isMesh&&n.material&&!n.userData.isGlass){n.material.transparent=true;n.material.opacity=c.opacity;}});}
   if(c.visible===false){go.visible=false;go.mesh.visible=false;}
   if(c.locked)go.locked=true;
